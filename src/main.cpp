@@ -2,6 +2,7 @@
 #include "common.h"
 #include "graph.h"
 #include "bfs_cpu.h"
+#include "bfs_gpu.h"
 #include <string.h>
 
 typedef enum { METHOD_CPU, METHOD_GPU1, METHOD_GPU2 } Method;
@@ -151,12 +152,10 @@ int main(int argc, char **argv)
             status = bfs_cpu(&g, opts.source, opts.target, &path);
             break;
         case METHOD_GPU1:
-            printf("Error: method '%s' is not implemented yet\n", method_name(opts.method));
-            status = -1;
+            status = bfs_gpu(&g, opts.source, opts.target, 1, &path);
             break;
         case METHOD_GPU2:
-            printf("Error: method '%s' is not implemented yet\n", method_name(opts.method));
-            status = -1;
+            status = bfs_gpu(&g, opts.source, opts.target, 2, &path);
             break;
         }
         compute_time = now_seconds() - t0;
