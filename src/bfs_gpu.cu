@@ -66,10 +66,7 @@ __device__ uint32_t block_inclusive_scan(uint32_t *s, uint32_t value)
 
 // ---------------------------------------------------------------- gpu1
 
-__global__ void gpu1_level(const uint32_t *row_offsets, const uint32_t *col_indices,
-                           const uint32_t *frontier, uint32_t frontier_size,
-                           uint32_t *parent, uint32_t *next, uint32_t *next_count,
-                           uint32_t target, uint32_t *found)
+__global__ void gpu1_level(const uint32_t *row_offsets, const uint32_t *col_indices, const uint32_t *frontier, uint32_t frontier_size,uint32_t *parent, uint32_t *next, uint32_t *next_count,uint32_t target, uint32_t *found)
 {
     __shared__ uint32_t buf[CAP];
     __shared__ uint32_t block_count;
@@ -107,9 +104,6 @@ __global__ void gpu1_level(const uint32_t *row_offsets, const uint32_t *col_indi
 }
 
 // ---------------------------------------------------------------- gpu2
-// parent_edge[v] - numer łuku (indeks w col_indices), którego zapis do v "wygrał" w kernelu A.
-// Łuk jest unikalny, więc v trafia do next dokładnie raz, nawet gdy ta sama
-// krawędź występuje w pliku kilka razy.
 
 __global__ void gpu2_set_parent(const uint32_t *row_offsets, const uint32_t *col_indices,
                                 const uint32_t *frontier, uint32_t frontier_size,
@@ -131,9 +125,7 @@ __global__ void gpu2_set_parent(const uint32_t *row_offsets, const uint32_t *col
     }
 }
 
-__global__ void gpu2_count(const uint32_t *row_offsets, const uint32_t *col_indices,
-                           const uint32_t *frontier, uint32_t frontier_size,
-                           const uint32_t *parent_edge, uint32_t *offset_in_block, uint32_t *block_sum)
+__global__ void gpu2_count(const uint32_t *row_offsets, const uint32_t *col_indices, const uint32_t *frontier, uint32_t frontier_size,const uint32_t *parent_edge, uint32_t *offset_in_block, uint32_t *block_sum)
 {
     __shared__ uint32_t s[BLOCK];
 
@@ -154,8 +146,7 @@ __global__ void gpu2_count(const uint32_t *row_offsets, const uint32_t *col_indi
 }
 
 // Uruchamiany jako jeden blok; tablica block_sum jest przetwarzana kawałkami po BLOK.
-__global__ void gpu2_scan_blocks(const uint32_t *block_sum, uint32_t num_blocks,
-                                 uint32_t *block_offset, uint32_t *next_count)
+__global__ void gpu2_scan_blocks(const uint32_t *block_sum, uint32_t num_blocks, uint32_t *block_offset, uint32_t *next_count)
 {
     __shared__ uint32_t s[BLOCK];
 
@@ -173,11 +164,7 @@ __global__ void gpu2_scan_blocks(const uint32_t *block_sum, uint32_t num_blocks,
         *next_count = carry;
 }
 
-__global__ void gpu2_write(const uint32_t *row_offsets, const uint32_t *col_indices,
-                           const uint32_t *frontier, uint32_t frontier_size,
-                           const uint32_t *parent_edge, const uint32_t *offset_in_block,
-                           const uint32_t *block_sum, const uint32_t *block_offset,
-                           uint32_t *next)
+__global__ void gpu2_write(const uint32_t *row_offsets, const uint32_t *col_indices, const uint32_t *frontier, uint32_t frontier_size,const uint32_t *parent_edge, const uint32_t *offset_in_block,const uint32_t *block_sum, const uint32_t *block_offset,uint32_t *next)
 {
     __shared__ uint32_t buf[CAP];
 
@@ -218,7 +205,7 @@ int bfs_gpu(const Graph *g, uint32_t source, uint32_t target, int variant, Path 
     size_t vbytes = (size_t)n * sizeof(uint32_t);
     size_t max_blocks = ((size_t)n + BLOCK - 1) / BLOCK;
 
-    // Pierwsze wywołanie CUDA tworzy kontekst - to stały koszt startu, mierzony osobno.
+    // Pierwsze wywołanie CUDA
     double t0 = now_seconds();
     CUDA_CHECK(cudaFree(0));
     double t_init = now_seconds() - t0;
@@ -278,20 +265,17 @@ int bfs_gpu(const Graph *g, uint32_t source, uint32_t target, int variant, Path 
 
         if (variant == 1) {
             timer_start(&t_k1);
-            gpu1_level<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size, d_parent,
-                                          d_next, &d_counters[0], target, &d_counters[1]);
+            gpu1_level<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size, d_parent, d_next, &d_counters[0], target, &d_counters[1]);
             CUDA_CHECK(cudaGetLastError());
             timer_stop(&t_k1);
         } else {
             timer_start(&t_kA);
-            gpu2_set_parent<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size,
-                                               d_parent, d_parent_edge, target, &d_counters[1]);
+            gpu2_set_parent<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size,d_parent, d_parent_edge, target, &d_counters[1]);
             CUDA_CHECK(cudaGetLastError());
             timer_stop(&t_kA);
 
             timer_start(&t_kB);
-            gpu2_count<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size,
-                                          d_parent_edge, d_offset_in_block, d_block_sum);
+            gpu2_count<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size, d_parent_edge, d_offset_in_block, d_block_sum);
             CUDA_CHECK(cudaGetLastError());
             timer_stop(&t_kB);
 
@@ -301,8 +285,7 @@ int bfs_gpu(const Graph *g, uint32_t source, uint32_t target, int variant, Path 
             timer_stop(&t_kC);
 
             timer_start(&t_kD);
-            gpu2_write<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size, d_parent_edge,
-                                          d_offset_in_block, d_block_sum, d_block_offset, d_next);
+            gpu2_write<<<blocks, BLOCK>>>(d_row, d_col, d_frontier, frontier_size, d_parent_edge, d_offset_in_block, d_block_sum, d_block_offset, d_next);
             CUDA_CHECK(cudaGetLastError());
             timer_stop(&t_kD);
         }
